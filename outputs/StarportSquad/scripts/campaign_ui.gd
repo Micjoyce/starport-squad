@@ -14,6 +14,7 @@ static func main_menu(h: Control) -> void:
  menu_button(h,"自由实验场",535,h.game.open_lab)
  menu_button(h,"创造模式",600,func(): h.game.get_tree().change_scene_to_file("res://creator.tscn"))
  menu_button(h,"设置",665,func(): h.show_page("settings"))
+ menu_button(h,"限时礼包 · 熔岩试炼",738,func(): h.game.get_tree().change_scene_to_file("res://lava_event.tscn"),true)
  h.button("退出游戏",Rect2(92,805,143,40),func(): h.game.get_tree().quit()).add_theme_font_size_override("font_size",16)
 
 static func menu_button(h: Control, value: String, y: int, action: Callable, primary: bool = false) -> void:
@@ -140,8 +141,10 @@ static func draw_briefing(h: Control) -> void:
  h.draw_rect(Rect2(0,0,1440,900),Color(.02,.038,.055,.80))
  h.txt("战役整备",Vector2(92,145),48,PAPER)
  h.txt("夺回星港",Vector2(94,192),24,AMBER)
+ var laser: bool = h.game.campaign.use_activity_laser and h.game.campaign.activity_laser_available()
+ var primary := ["01   第 1 名激光枪","连续发射 · 无需换弹","活动礼包的激光主武器，可在星港战役使用。"] if laser else ["01   制式步枪","30 发弹匣  ·  R 换弹","适合在登陆区和中继站内与小队并肩推进。"]
  var cards = [
-  ["01   制式步枪","30 发弹匣  ·  R 换弹","适合在登陆区和中继站内与小队并肩推进。"],
+  primary,
   ["02   重型大狙","8 发弹匣  ·  右键开镜","登上塔楼可观察外环，掩护地面队友。"],
   ["03   装甲运输车","E 上下车  ·  X 切换炮手","从右侧通道带队过外环。进入核心前需下车。"]
  ]
@@ -163,3 +166,9 @@ static func draw_briefing(h: Control) -> void:
  if reward=="armor": detail = "强化护盾已生效  ·  护盾上限 140"
  if reward=="squad": detail = "额外队友已加入  ·  部署时四名队友同行"
  h.txt(detail,Vector2(93,615),19,SILVER)
+
+static func draw_upgrade_screen(h: Control) -> void:
+ h.draw_rect(Rect2(0,0,1440,900), Color("101a24"))
+ h.panel(Rect2(430,174,580,530),.95)
+ h.txt("装备升级",Vector2(485,249),45,PAPER)
+ h.txt("狙击甲增加 70 护盾。右键点按瞄准，左键或 U 发射。",Vector2(485,293),18,ICE)

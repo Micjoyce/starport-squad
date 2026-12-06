@@ -94,23 +94,48 @@ func toggle(value: String, pos: Vector2, state: bool, action: Callable) -> Check
 
 func show_page(value: String) -> void:
  page = "difficulty" if value=="menu" and not game.difficulty_chosen and not game.test_mode and not game.smoke_mode else value
+ if value=="menu" and not game.test_mode and not game.smoke_mode and not game.get_tree().has_meta("break_notice_seen"):
+  page = "break_notice"
  if not content:
   return
  for b in buttons:
   b.hide()
   b.queue_free()
  buttons.clear()
- if page == "difficulty":
+ if page == "break_notice":
+  var art := Control.new()
+  art.set_script(preload("res://scripts/briefing_art.gd"))
+  art.position = Vector2(480,337)
+  art.size = Vector2(480,158)
+  content.add_child(art)
+  buttons.append(art)
+  for i in range(3):
+   var mins := 10+i*5
+   button(str(mins)+" 分钟后提醒",Rect2(480+i*162,503,155,43),func(): PlayClock.set_limit(mins); show_page("menu"),PlayClock.limit_minutes==mins).add_theme_font_size_override("font_size",16)
+  button("知道了，进入游戏",Rect2(480,582,480,59),func(): game.get_tree().set_meta("break_notice_seen",true); show_page("menu"),true)
+ elif page == "game_guide":
+  button("返回主菜单",Rect2(92,788,250,54),func(): show_page("menu"),true)
+ elif page == "difficulty":
   for index in range(Gear.MODES.size()):
    var chosen = index
    button(Gear.MODES[index],Rect2(450,260+index*74,540,58),func(): game.choose_start_difficulty(chosen))
   button("随机选择",Rect2(450,654,540,62),func(): game.choose_start_difficulty(-1),true)
  elif page == "menu":
   CampaignUI.main_menu(self)
+  button("荣誉模式 · AI 小队",Rect2(1030,680,300,50),func(): game.get_tree().change_scene_to_file("res://honor.tscn"),true)
+  button("游戏介绍 · O",Rect2(1030,742,300,44),func(): show_page("game_guide"))
   button("难度 · "+Gear.MODES[game.difficulty],Rect2(1030,802,300,44),func(): show_page("difficulty"))
  elif page == "briefing":
   button("返回主菜单",Rect2(92,725,244,56),game.return_to_menu)
   button("部署战役",Rect2(354,725,244,56),game.campaign.begin,true)
+  button("装备升级",Rect2(625,725,244,56),func(): show_page("briefing_upgrades"))
+ elif page == "briefing_upgrades":
+  var campaign = game.campaign
+  var available: bool = campaign.activity_laser_available()
+  button("狙击甲 · "+("已装备" if campaign.sniper_armor else "未装备"),Rect2(485,330,470,64),func(): campaign.sniper_armor = not campaign.sniper_armor; show_page("briefing_upgrades"))
+  button("第 1 名激光枪 · "+("已装备" if campaign.use_activity_laser and available else ("可装备" if available else "活动解锁")),Rect2(485,415,470,64),func(): campaign.use_activity_laser = not campaign.use_activity_laser; show_page("briefing_upgrades")).disabled = not available
+  button("查看熔岩活动武器",Rect2(485,500,470,64),func(): game.get_tree().change_scene_to_file("res://lava_event.tscn"))
+  button("返回整备",Rect2(485,595,470,64),func(): show_page("briefing"),true)
  elif page in ["campaign_result","campaign_failed"]:
   CampaignUI.result_buttons(self)
  elif page == "lab":
@@ -152,6 +177,13 @@ func show_page(value: String) -> void:
   button("退出游戏",Rect2(490,591,460,56),func(): game.get_tree().quit())
   if not game.campaign.enabled:
    button("背包 / 商店 / 技能  B",Rect2(490,665,460,48),func(): game.open_backpack())
+ elif page == "supply_shop":
+  button("医疗补给 · 45",Rect2(490,335,460,58),func(): game.buy_supply(0))
+  button("护盾补给 · 65",Rect2(490,408,460,58),func(): game.buy_supply(1))
+  button("补充弹匣 · 20",Rect2(490,481,460,58),func(): game.buy_supply(2))
+  button("关闭超市 · Q",Rect2(490,656,460,58),game.close_shop,true)
+ elif page == "controls":
+  buttons.append(preload("res://scripts/controls_table.gd").mount(content,preload("res://scripts/controls_table.gd").STARPORT,font,func(): show_page("settings")))
  elif page == "settings":
   toggle("背景配乐",Vector2(490,245),game.music_on,func(v): game.music_on=v; game.apply_audio(); game.save_settings())
   toggle("射击与环境音效",Vector2(490,298),game.sfx_on,func(v): game.sfx_on=v; game.apply_audio(); game.save_settings())
@@ -167,13 +199,17 @@ func show_page(value: String) -> void:
   slider.value_changed.connect(func(v): game.sensitivity=v; game.player.sensitivity=v; game.save_settings())
   content.add_child(slider)
   buttons.append(slider)
+  button("控制表",Rect2(490,561,460,56),func(): show_page("controls"))
   button("返回",Rect2(490,727,460,56),func(): show_page(game.mode if game.mode in ["menu","lab"] else "paused"),true)
  elif page == "win":
   button("返回战场开箱 / 卖出战利品",Rect2(490,622,460,56),func(): game.resume_looting(),true)
   button("再来一局",Rect2(490,692,460,52),func(): game.restart(),true)
   button("退出游戏",Rect2(490,758,460,48),func(): game.get_tree().quit())
- if not buttons.is_empty():
-  buttons[0].grab_focus()
+ if not buttons.is_empty() and page!="controls":
+  if page=="break_notice":
+   buttons.back().grab_focus()
+  else:
+   buttons[0].grab_focus()
  queue_redraw()
 
 func txt(value: String, pos: Vector2, px: int = 20, color: Color = WHITE, display: bool = false) -> void:
@@ -190,7 +226,22 @@ func _draw() -> void:
  if not font or not is_instance_valid(game.player):
   return
  draw_set_transform(offset,0,Vector2.ONE*s)
- if game.mode=="transit":
+ if page == "break_notice":
+  draw_rect(Rect2(0,0,1440,900),Color("0b1522"))
+  panel(Rect2(440,205,560,475),.98)
+  center("玩一会儿，休息一下",278,36,CYAN)
+  center("建议 10 岁及以上体验。选择休息提醒时间。",314,20)
+ elif page == "game_guide":
+  draw_rect(Rect2(0,0,1440,900),Color("0b1522"))
+  txt("游戏介绍",Vector2(92,108),46,CYAN)
+  var text := preload("res://scripts/creator_guide.gd").TEXT.split("\n")
+  for i in range(text.size()):
+   txt(text[i],Vector2(94,158+i*26),18)
+  txt("生命降到一半，画面边缘会亮红色。",Vector2(94,613),22,ORANGE)
+  txt("星港与熔岩试炼共用五档难度，可随时在开战前选择。",Vector2(94,654),20)
+  txt("熔岩喷火兵戴绿、黄、蓝、浅蓝四种防护面罩。",Vector2(94,694),20)
+  txt("选较高难度会提升敌方强度；高速射击的外部闪光已减弱。",Vector2(94,734),20)
+ elif game.mode=="transit":
   draw_rect(Rect2(0,0,1440,900),INK)
   center("NEXUS / 科技传送中",440,35,CYAN)
  elif page == "difficulty":
@@ -214,11 +265,15 @@ func _draw() -> void:
    CampaignUI.draw_hud(self)
   else:
    draw_game()
+  if game.player.hp<=game.player.max_hp*.5:
+   draw_rect(Rect2(0,0,1440,900),Color(.89,.12,.11,.68),false,17)
  elif page == "menu":
   CampaignUI.draw_menu(self)
   return
  elif page == "briefing":
   CampaignUI.draw_briefing(self)
+ elif page == "briefing_upgrades":
+  CampaignUI.draw_upgrade_screen(self)
  elif page == "lab":
   draw_menu()
  elif page in ["campaign_result","campaign_failed"]:
@@ -227,7 +282,11 @@ func _draw() -> void:
   draw_rect(Rect2(0,0,1440,900),Color(.015,.035,.065,.76))
   panel(Rect2(450,135,540,690),.96)
   draw_rect(Rect2(450,135,540,3),CYAN)
-  if page == "command":
+  if page == "supply_shop":
+   txt("星港补给超市",Vector2(490,242),36,CYAN)
+   txt("余额  %d" % (game.shop_credits+game.career.credits),Vector2(490,295),21)
+   txt(game.shop_message,Vector2(490,600),20,ORANGE)
+  elif page == "command":
    txt("LEADER / COMMAND",Vector2(490,201),19,CYAN,true)
    txt("城堡与小队",Vector2(490,260),38)
    txt("防弹城堡 · "+game.command.NAMES[game.career.castle_level],Vector2(490,310),23)
@@ -249,11 +308,7 @@ func _draw() -> void:
    txt("设置与操作",Vector2(490,226),29)
    txt("鼠标灵敏度",Vector2(490,498),20,MUTED)
    draw_line(Vector2(490,532),Vector2(950,532),Color("355062"))
-   txt("W A S D  移动     鼠标  转向",Vector2(490,572),19)
-   txt("左键  射击         右键  瞄准",Vector2(490,607),19)
-   txt("1 / 2  切枪         R  换弹",Vector2(490,642),19)
-   txt("E  交互   Shift  奔跑   空格  跳跃",Vector2(490,677),19)
-   txt("H 风衣治疗    V 切换人称    F11 全屏",Vector2(490,708),17,MUTED)
+
   elif page == "win":
    txt("MISSION COMPLETE",Vector2(490,206),19,CYAN,true)
    txt("星港，重新亮起。",Vector2(490,286),39)
@@ -472,8 +527,8 @@ func draw_game() -> void:
   if closest_distance<15:
    center("手榴弹！%.1f 秒 · 立即离开橙色圈或躲到掩体后" % closest.fuse,596,20,ORANGE)
    marker(closest.node.position+Vector3.UP*.6,"!",ORANGE)
- if game.hurt_flash>0:
-  draw_rect(Rect2(0,0,1440,900),Color(1,.35,.15,game.hurt_flash*.20),false,12)
+ if p.hp>p.max_hp*.5 and game.hurt_flash>0 and not game.low_motion:
+  draw_rect(Rect2(0,0,1440,900),Color(1,.35,.15,game.hurt_flash*.12),false,8)
 
 func prompt(value: String) -> void:
  panel(Rect2(560,610,320,56),.93)
@@ -682,7 +737,7 @@ func draw_inventory() -> void:
    panel(Rect2(90,260+i*133,880,111),.85)
    txt(game.career.SKILLS[i],Vector2(117,300+i*133),27,CYAN)
    txt(descriptions[i],Vector2(117,339+i*133),18,MUTED)
-  txt("彩虹甲额外技能：Q 开启 9999 护盾，无需解锁费用。",Vector2(93,714),19,CYAN)
+  txt("彩虹甲额外技能：Shift+Q 开启 9999 护盾，无需解锁费用。",Vector2(93,714),19,CYAN)
  else:
   txt("干员装扮",Vector2(145,322),37,Color("72f09b"))
   txt("彩虹裤、六色防护裤、战术泳裤与治疗风衣",Vector2(145,373),20,MUTED)

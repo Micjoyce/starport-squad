@@ -176,10 +176,41 @@ func rebuild_model() -> void:
  if armor<=0 and not is_stickman:
   paint_broken_shell()
 
+var laser_burn_left := 0.0
+var laser_burn_tick := 0.0
+var laser_flame: Node3D
+
+func ignite_from_laser() -> void:
+ if hp<=0:
+  return
+ laser_burn_left = 2.4
+ if not is_instance_valid(laser_flame):
+  laser_flame = Node3D.new()
+  add_child(laser_flame)
+  var hot := F.mat(Color("ff7c25"),1.5)
+  for i in range(3):
+   var ember := F.sphere(laser_flame,Vector3((i-1)*.22,1.13+i*.14,-.17),.15,hot)
+   ember.scale.y = 1.8
+ laser_flame.show()
+
+func update_laser_burn(dt: float) -> void:
+ if laser_burn_left<=0:
+  return
+ laser_burn_left = maxf(0,laser_burn_left-dt)
+ laser_flame.visible = laser_burn_left>0
+ laser_flame.scale = Vector3(1,.85+sin(laser_burn_left*28.0)*.16,1)
+ laser_burn_tick -= dt
+ if laser_burn_tick<=0:
+  laser_burn_tick = .25
+  take_laser(4.0)
+
 func _physics_process(dt: float) -> void:
  if not game.active or hp <= 0:
   return
  if game.outer_port.outside and position.distance_squared_to(game.player.position)>72.0*72.0:
+  return
+ update_laser_burn(dt)
+ if hp<=0:
   return
  if shock_time>0:
   shock_time = maxf(0.0,shock_time-dt)

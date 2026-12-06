@@ -32,7 +32,7 @@ jobs:
         with:
           name: StarportSquad-Windows-x64
           path: |
-            dist/StarportSquad-Windows-x64-0.16.1.zip
+            dist/StarportSquad-Windows-x64-0.17.0.zip
             dist/SHA256SUMS-Windows.txt
           if-no-files-found: error
       - name: Upload verification logs

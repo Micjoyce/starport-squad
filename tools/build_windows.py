@@ -45,7 +45,7 @@ def main():
             raise RuntimeError("Missing export: " + name)
     shutil.copyfile(PROJECT / "assets" / "OFL-NotoSansSC.txt", output / "OFL-NotoSansSC.txt")
     (output / "README.txt").write_text(
-        "星港小队 Starport Squad 0.16.1 - Windows x64 开发预览\n\n"
+        "星港小队 Starport Squad 0.17.0 - Windows x64 开发预览\n\n"
         "解压整个文件夹后双击 StarportSquad.exe，无需安装 Godot。\n"
         "请保持 StarportSquad.pck 和 exe 在同一目录。\n"
         "需要支持 OpenGL 3.3 的显卡和驱动。\n"
@@ -55,13 +55,22 @@ def main():
         encoding="utf-8-sig",
     )
     if args.verify:
-        log = ROOT / "dist" / "windows-platform-check.log"
-        result = run([output / "StarportSquad.exe", "--headless", "--log-file", log, "--", "--platform-check"], timeout=120)
-        text = log.read_text(encoding="utf-8", errors="replace")
-        print(text)
-        if "PLATFORM CHECKS PASSED" not in text or "SCRIPT ERROR" in text or "PLATFORM CHECK FAILED" in text:
-            raise RuntimeError("Exported Windows checks did not pass; see " + str(log))
-    archive = ROOT / "dist" / "StarportSquad-Windows-x64-0.16.1.zip"
+        checks = [
+            ("platform", [], "PLATFORM"),
+            ("honor", ["res://honor.tscn"], "HONOR"),
+            ("lava", ["res://lava_event.tscn"], "LAVA"),
+            ("creator", ["res://creator.tscn"], "CREATOR"),
+        ]
+        for name, scene, marker in checks:
+            log = ROOT / "dist" / f"windows-{name}-check.log"
+            log.unlink(missing_ok=True)
+            run([output / "StarportSquad.exe", "--headless", "--log-file", log,
+                 *scene, "--", f"--{name}-check"], timeout=120)
+            text = log.read_text(encoding="utf-8", errors="replace")
+            print(text)
+            if f"{marker} CHECKS PASSED" not in text or "SCRIPT ERROR" in text:
+                raise RuntimeError(f"Exported Windows {name} check failed. See {log}")
+    archive = ROOT / "dist" / "StarportSquad-Windows-x64-0.17.0.zip"
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as package:
         for name in ("StarportSquad.exe", "StarportSquad.pck", "OFL-NotoSansSC.txt", "README.txt"):
             package.write(output / name, "StarportSquad/" + name)

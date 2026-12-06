@@ -11,6 +11,7 @@ var status := ""
 
 func interval(model: int, tier: int) -> float:
  if model==11: return .36
+ if model==6 and game.campaign.enabled: return .065
  if game.campaign.enabled: return .84 if model==8 else .115
  return maxf(1.0/MAX_RPS,Gear.interval(model,tier)*.25/minf(1000,pow(20.0,game.career.rate_level)))
 

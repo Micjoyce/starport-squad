@@ -37,6 +37,8 @@ var rainbow_material: Material
 var game: Node3D
 var camera: Camera3D
 var gun: Node3D
+var stream_beam: MeshInstance3D
+const Beam = preload("res://scripts/continuous_beam.gd")
 var flash: Node3D
 var weapons: Array[Node3D] = []
 var armor_tier := 0
@@ -53,6 +55,7 @@ var shield := 100.0
 var hurt_cooldown := 0.0
 var shield_delay := 0.0
 var ads := false
+var aim_latched := false
 var sensitivity := 0.0022
 var muzzle_light: OmniLight3D
 var walking := false
@@ -81,6 +84,7 @@ func _ready() -> void:
  gun = Node3D.new()
  camera.add_child(gun)
  gun.position = Vector3(0.28, -0.25, -0.46)
+ stream_beam = Beam.make(self,Color("b481ff"))
  build_weapons()
  knife = Gear.make_knife(gun)
  knife.position = Vector3(0,-.03,-.15)
@@ -138,7 +142,7 @@ func _unhandled_input(event: InputEvent) -> void:
   start_slide()
  if event.is_action_pressed("prone"):
   set_prone(not prone)
- if event.is_action_pressed("overcharge"):
+ if event.is_action_pressed("overcharge",false,true):
   activate_overcharge()
  if event.is_action_pressed("player_grenade"):
   throw_player_grenade()
@@ -159,6 +163,8 @@ func _unhandled_input(event: InputEvent) -> void:
  if event.is_action_pressed("weapon2"):
   switch_weapon(1)
  if event is InputEventMouseButton and event.pressed:
+  if event.is_action_pressed("aim"):
+   aim_latched = not aim_latched
   if event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
    switch_weapon(1-weapon)
 
@@ -175,7 +181,7 @@ func switch_weapon(index: int) -> void:
  game.sound("switch",0.75)
 
 func reload_weapon() -> void:
- if game.campaign.enabled:
+ if game.campaign.enabled and weapon_models[weapon] != 6:
   legacy_reload_weapon()
   return
  reload_left = 0
@@ -188,6 +194,7 @@ func legacy_reload_weapon() -> void:
  game.sound("reload")
 
 func _physics_process(dt: float) -> void:
+ stream_beam.hide()
  if not game.active:
   return
  roll_ready_in = maxf(0.0,roll_ready_in-dt)
@@ -211,7 +218,7 @@ func _physics_process(dt: float) -> void:
   if reload_left == 0:
    ammo[weapon] = capacity[weapon]
    game.sound("switch",0.7)
- ads = not sword_selected and Input.is_action_pressed("aim") and reload_left == 0
+ ads = not sword_selected and (aim_latched or (game.smoke_mode or game.test_mode) and Input.is_action_pressed("aim")) and reload_left == 0
  gun.visible = not third_person and not (ads and weapon_models[weapon] in [3,8])
  var axis = Input.get_vector("left","right","forward","back")
  var direction = transform.basis * Vector3(axis.x,0,axis.y)
@@ -262,8 +269,14 @@ func _physics_process(dt: float) -> void:
  sword.visible = sword_selected
  sword_swing = maxf(0.0,sword_swing-dt)
  sword.rotation = Vector3(-.33,.35-sin(sword_swing/.38*PI)*1.85,-.36)
- flash.visible = not sword_selected and not melee_ready and cooldown>0 and Input.is_action_pressed("fire")
- muzzle_light.light_energy = 1.5 if flash.visible else 0
+ flash.visible = weapon_models[weapon]!=6 and not game.low_motion and not sword_selected and not melee_ready and cooldown>0 and Input.is_action_pressed("fire")
+ muzzle_light.light_energy = .35 if flash.visible else 0
+ if not sword_selected and weapon_models[weapon]==6 and Input.is_action_pressed("fire"):
+  var start := muzzle_position()
+  var origin := camera.global_position
+  var hit := laser_ray(origin,-camera.global_basis.z)
+  var end: Vector3 = hit.position if not hit.is_empty() else origin-camera.global_basis.z*85.0
+  Beam.point_between(stream_beam,start,end)
  if sword_selected and Input.is_action_pressed("fire"):
   swing_sword()
  elif Input.is_action_pressed("fire"):
@@ -280,10 +293,23 @@ func _physics_process(dt: float) -> void:
  if position.y < -8:
   rescue()
 
+func laser_ray(origin: Vector3, direction: Vector3) -> Dictionary:
+ var state := get_world_3d().direct_space_state
+ var end := origin+direction*85.0
+ var hit := state.intersect_ray(PhysicsRayQueryParameters3D.create(origin,end,5))
+ if third_person:
+  if not hit.is_empty():
+   end = hit.position
+  var blocked := state.intersect_ray(PhysicsRayQueryParameters3D.create(muzzle_position(),end,5))
+  if not blocked.is_empty():
+   return blocked
+ return hit
+
 func shoot(round_count: int = 1) -> void:
  if cooldown > 0:
   return
- var close_enemy = nearby_enemy()
+ var continuous: bool = weapon_models[weapon]==6
+ var close_enemy = null if continuous else nearby_enemy()
  if close_enemy!=null and not game.campaign.enabled and weapon_models[weapon]!=11:
   cooldown = .35
   close_enemy.take_hit(160)
@@ -292,7 +318,7 @@ func shoot(round_count: int = 1) -> void:
   return
  if reload_left > 0:
   return
- if game.campaign.enabled:
+ if game.campaign.enabled and weapon_models[weapon] != 6:
   if ammo[weapon]<=0:
    legacy_reload_weapon()
    return
@@ -310,7 +336,7 @@ func shoot(round_count: int = 1) -> void:
  var origin = camera.global_position
  var forward = -camera.global_transform.basis.z
  var assist_target: Node3D = null
- var best_dot = .994 if game.assist else 1.0
+ var best_dot = .994 if game.assist and not continuous else 1.0
  for enemy in game.enemies:
   if is_instance_valid(enemy) and enemy.hp > 0:
    var dir = (enemy.global_position+Vector3.UP*1.1-origin).normalized()
@@ -324,12 +350,12 @@ func shoot(round_count: int = 1) -> void:
  var hit_metal := false
  for i in range(9 if weapon_models[weapon]==1 else 1):
   var spread = (.003 if ads else .012) if weapon_models[weapon] != 1 else (.045 if ads else .065)
-  var dir = (forward+camera.global_basis.x*game.rng.randf_range(-spread,spread)+camera.global_basis.y*game.rng.randf_range(-spread,spread)).normalized()
+  var dir = forward if continuous else (forward+camera.global_basis.x*game.rng.randf_range(-spread,spread)+camera.global_basis.y*game.rng.randf_range(-spread,spread)).normalized()
   var reach = 13 if weapon_models[weapon]==11 else (220 if weapon_models[weapon]==8 else 85)
   var query = PhysicsRayQueryParameters3D.create(origin,origin+dir*reach,5)
-  var hit = get_world_3d().direct_space_state.intersect_ray(query)
+  var hit = laser_ray(origin,dir) if continuous else get_world_3d().direct_space_state.intersect_ray(query)
   var end = hit.position if not hit.is_empty() else origin+dir*reach
-  if third_person:
+  if third_person and not continuous:
    var obstruction = PhysicsRayQueryParameters3D.create(muzzle_position(),end,5)
    var blocked = get_world_3d().direct_space_state.intersect_ray(obstruction)
    if not blocked.is_empty():
@@ -343,11 +369,12 @@ func shoot(round_count: int = 1) -> void:
     if weapon_models[weapon]==11:
      amount = Gear.damage(11,weapon_tiers[weapon],distance)
     if game.campaign.enabled:
-     amount = (105.0 if weapon_models[weapon]==8 else 27.0)*round_count
+     amount = (66.0 if weapon_models[weapon]==6 else (105.0 if weapon_models[weapon]==8 else 27.0))*round_count
     if hit.collider.has_method("receive_rounds"):
      hit.collider.receive_rounds(round_count*game.arsenal.speed_multiplier(),weapon_models[weapon] in [6,9] or weapon_tiers[weapon]==5)
     elif weapon_models[weapon] in [6,9] and hit.collider.has_method("take_laser"):
      hit.collider.take_laser(amount)
+     if continuous: hit.collider.ignite_from_laser()
     else:
      hit.collider.take_hit(amount)
      if weapon_models[weapon]==11:
@@ -355,7 +382,8 @@ func shoot(round_count: int = 1) -> void:
     hit_any = true
    else:
     hit_metal = true
-  game.arsenal.shot_trace(muzzle_position(),end,weapon_models[weapon] in [6,9])
+  if not continuous:
+   game.arsenal.shot_trace(muzzle_position(),end,weapon_models[weapon]==9)
  if hit_metal and not hit_any and game.arsenal.trace_budget>0: game.sound("metal",.23)
  if hit_any:
   game.hits += game.arsenal.speed_multiplier()*round_count
@@ -409,7 +437,8 @@ func rescue() -> void:
  game.message("携带装备已掉落 · 永久剑保留" if lost_gear else "护盾已修复 · 已返回出发点，能源保留",4)
 
 func max_shield() -> float:
- if game.campaign.enabled: return 140.0 if game.campaign.reward=="armor" else 100.0
+ if game.campaign.enabled:
+  return (140.0 if game.campaign.reward=="armor" else 100.0) + (70.0 if game.campaign.sniper_armor else 0.0)
  if armor_tier==5 and overcharged:
   return 9999.0
  if game.career.armor_route_equipped: return float(game.career.ARMOR_ROUTE_HP[game.career.armor_route_level])+helmet_defense
@@ -564,7 +593,7 @@ func activate_overcharge() -> bool:
  if armor_tier==5:
   overcharged = true
   shield = 9999.0
- game.message("队长 Q 强化 · 生命 999"+(" / 彩虹护盾 9999" if armor_tier==5 else ""),3)
+ game.message("队长 Shift+Q 强化 · 生命 999"+(" / 彩虹护盾 9999" if armor_tier==5 else ""),3)
  return true
 
 func throw_player_grenade() -> bool:

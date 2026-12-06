@@ -5,6 +5,9 @@ config/name="星港小队 · STARPORT SQUAD"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.5", "GL Compatibility")
 config/icon="res://assets/icon.svg"
+[autoload]
+PlayClock="*res://scripts/play_clock.gd"
+
 [display]
 window/size/viewport_width=1440
 window/size/viewport_height=900
@@ -23,4 +26,5 @@ environment/defaults/default_clear_color=Color(0.012,0.021,0.045,1)
 [physics]
 common/physics_ticks_per_second=60
 [audio]
+general/text_to_speech=true
 default_bus_layout="res://default_bus_layout.tres"

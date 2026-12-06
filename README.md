@@ -1,10 +1,12 @@
 # 星港小队 · Starport Squad
 
+游戏设计与创作：乐乐。
+
 在环形行星下夺回星港：步枪突击、屋顶狙击、指挥小队，或在创造模式部署士兵、机甲与炮台。
 
-使用 Godot 4.5 / GDScript 制作的科幻工业风 3D 射击游戏，支持第一 / 第三人称。当前为 **0.16.1 开发预览**，Windows 与 macOS 共用一套工程。
+使用 Godot 4.5 / GDScript 制作的科幻工业风 3D 射击游戏，支持第一 / 第三人称。当前为 **0.17.0 开发预览**，Windows 与 macOS 共用一套工程。
 
-[下载 Windows x64](https://github.com/Micjoyce/starport-squad/releases/tag/v0.16.1) · [下载 macOS 预览](https://github.com/Micjoyce/starport-squad/releases/tag/v0.16.0) · [反馈问题](https://github.com/Micjoyce/starport-squad/issues)
+[下载 Windows / macOS 试玩版](https://github.com/Micjoyce/starport-squad/releases/tag/v0.17.0) · [反馈问题](https://github.com/Micjoyce/starport-squad/issues)
 
 ## 实机演示
 
@@ -19,6 +21,8 @@ https://github.com/user-attachments/assets/da4980f0-e2a9-4d8e-9b64-47a08d6087e4
 - **星港战役**：与小队会合、防守登陆区、突破外环、夺取核心。
 - **自由战斗**：选择难度，使用步枪、霰弹枪、重型狙击枪等装备；切换第一 / 第三人称。
 - **创造模式**：在 100×100 米场地部署双方兵种、AI 机甲与炮台，开战、训练、锻造和保存场景。
+- **荣誉模式（当前源码预览）**：探索中心城区和辐射区，用电台指挥可朗读回应的小队，冲刺、补给、解锁和绘制皮肤。
+- **熔岩试炼（当前源码预览）**：领取七天星核礼包，挑战熔岩地图，通关后永久解锁。战役整备可装备狙击甲，并使用已解锁的活动激光枪。
 
 项目持续开发中；当前没有真实联网匹配，机甲为 AI 单位。已实现内容与待办详见 [开发状态](docs/STATUS.md)。
 

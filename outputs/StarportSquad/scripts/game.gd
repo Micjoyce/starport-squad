@@ -49,6 +49,9 @@ var player: CharacterBody3D
 var menu_camera: Camera3D
 var hud: Control
 var difficulty_chosen := false
+var shop_origin := "menu"
+var shop_message := ""
+var shop_credits := 90
 var difficulty := 0
 var equipment: Array = []
 const OuterPort = preload("res://scripts/outer_port.gd")
@@ -247,6 +250,7 @@ func setup_inputs() -> void:
   InputMap.add_action(action)
   var event = InputEventKey.new()
   event.physical_keycode = keys[action]
+  if action=="overcharge": event.shift_pressed = true
   InputMap.action_add_event(action,event)
  for pair in [["fire",MOUSE_BUTTON_LEFT],["aim",MOUSE_BUTTON_RIGHT]]:
   if InputMap.has_action(pair[0]): continue
@@ -254,6 +258,10 @@ func setup_inputs() -> void:
   var event = InputEventMouseButton.new()
   event.button_index = pair[1]
   InputMap.action_add_event(pair[0],event)
+ var shoot_key := InputEventKey.new()
+ shoot_key.physical_keycode = KEY_U
+ if not InputMap.action_has_event("fire",shoot_key):
+  InputMap.action_add_event("fire",shoot_key)
 
 func build_audio() -> void:
  for key in ["ak","shotgun","reload","switch","hit","hurt","break","pickup","step","win","bolt","shock","shield","metal"]:
@@ -342,7 +350,10 @@ func build_world() -> void:
  add_child(sun)
  var deck = ShaderMaterial.new()
  deck.shader = preload("res://scripts/deck.gdshader")
- solid(Vector3(0,-.4,0),Vector3(56,.8,64),deck,false)
+ solid(Vector3(0,-.4,0),Vector3(100,.8,100),deck,false)
+ for side in [-1,1]:
+  solid(Vector3(side*50,.5,0),Vector3(.3,1,100),dark)
+  solid(Vector3(0,.5,side*50),Vector3(100,1,.3),dark)
  PortArt.dress(world)
  for x in [-25,25]:
   F.box(world,Vector3(x,.025,0),Vector3(.12,.025,61),cyan)
@@ -569,12 +580,77 @@ func pause_game() -> void:
  elif mode == "paused":
   start_game()
 
+func open_shop() -> void:
+ if hud.page not in ["menu","lab","playing","paused","briefing"]:
+  return
+ shop_origin = hud.page
+ shop_message = ""
+ active = false
+ Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+ hud.show_page("supply_shop")
+
+func close_shop() -> void:
+ if shop_origin=="playing":
+  active = true
+  capture_delay = .2
+  Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+  hud.show_page("playing")
+ else:
+  hud.show_page(shop_origin)
+
+func buy_supply(kind: int) -> void:
+ if (kind==0 and player.hp>=player.max_hp) or (kind==1 and player.shield>=player.max_shield()) or (kind==2 and player.ammo==player.capacity):
+  shop_message = "目前已经补满"
+  hud.show_page("supply_shop")
+  return
+ var prices := [45,65,20]
+ var available: int = career.credits+shop_credits
+ if available<prices[kind]:
+  shop_message = "补给币不足"
+  hud.show_page("supply_shop")
+  return
+ var personal := mini(shop_credits,prices[kind])
+ var before = career.snapshot()
+ career.credits -= prices[kind]-personal
+ if not career.commit(before):
+  shop_message = "档案写入失败，购买已取消"
+  hud.show_page("supply_shop")
+  return
+ shop_credits -= personal
+ match kind:
+  0: player.hp = minf(player.max_hp,player.hp+38.0)
+  1: player.shield = minf(player.max_shield(),player.shield+70.0)
+  2: player.ammo = player.capacity.duplicate()
+ shop_message = "补给已使用"
+ hud.show_page("supply_shop")
+
 func _unhandled_input(event: InputEvent) -> void:
+ if hud.page=="supply_shop":
+  if event.is_action_pressed("pause") or (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_Q):
+   close_shop()
+  return
+ if event is InputEventKey and event.pressed and not event.echo and not event.shift_pressed and event.physical_keycode==KEY_Q:
+  open_shop()
+  return
+ if hud.page=="break_notice":
+  return
+ if hud.page=="game_guide":
+  if event.is_action_pressed("pause"): hud.show_page("menu")
+  return
+ if hud.page=="menu" and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_O:
+  hud.show_page("game_guide")
+  return
+ if hud.page=="controls":
+  if event.is_action_pressed("pause"): hud.show_page("settings")
+  return
  if hud.page=="tutorial":
   if event.is_action_pressed("pause"): fieldkit.finish_tutorial()
   return
  if active and event.is_action_pressed("vehicle_seat"):
   vehicles.switch_seat()
+  return
+ if hud.page=="briefing_upgrades":
+  if event.is_action_pressed("pause"): hud.show_page("briefing")
   return
  if not campaign.enabled and hud.page in ["lab","briefing"] and event.is_action_pressed("pause"):
   return_to_menu()

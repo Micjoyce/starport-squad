@@ -11,6 +11,16 @@ const NORTH = Vector3(0,.2,-13.2)
 const OUTER = Vector3(8,.15,3)
 var game: Node3D
 var enabled := false
+var sniper_armor := false
+var use_activity_laser := false
+
+func activity_laser_available() -> bool:
+ if isolated:
+  return false
+ var kit = preload("res://scripts/lava_reward.gd").new()
+ kit.load_progress()
+ return kit.permanent or kit.remaining(int(Time.get_unix_time_from_system())) > 0
+
 var isolated := false
 var checkpoint := 0
 var completed := false
@@ -83,14 +93,15 @@ func begin() -> void:
  game.player.equip_armor(0)
  game.player.weapon_tiers = [0,0]
  game.player.weapon_big = [false,false]
- game.player.set_weapon_models([0,8])
+ var use_laser := use_activity_laser and activity_laser_available()
+ game.player.set_weapon_models([6 if use_laser else 0,8])
  game.player.switch_weapon(0)
- game.player.capacity = [30,8]
+ game.player.capacity = [24 if use_laser else 30,8]
  game.player.ammo = game.player.capacity.duplicate()
  game.player.sync_helmet_stats()
  game.player.max_hp = 100
  game.player.hp = 100
- game.player.armor_material.albedo_color = Color("405562")
+ game.player.armor_material.albedo_color = Color("526794" if sniper_armor else "405562")
  for i in range(game.player.weapons.size()):
   var weapon: Node3D = game.player.weapons[i]
   Art.finish_weapon(weapon,i==1)
@@ -174,9 +185,9 @@ func spawn_group(points: Array) -> void:
   var helmet: int = [1,0,2,1,3][enemy_serial%5]
   enemy_serial += 1
   var unit = game.spawn_enemy(point,false,false,helmet)
-  unit.hp = 75.0+game.difficulty*22.0+game.career.HELMET_HEALTH[helmet]
+  unit.hp = 75.0+game.difficulty*26.0+game.career.HELMET_HEALTH[helmet]
   unit.max_hp = unit.hp
-  unit.armor = 35.0+game.difficulty*20.0
+  unit.armor = 35.0+game.difficulty*23.0
   unit.q_used = true
   foes.append(unit)
 
